@@ -1,0 +1,16 @@
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/build/
+
+# Backend
+backend/node_modules/
+backend/__pycache__/
+backend/venv/
+backend/.env
+
+# General
+.DS_Store
+*.log
+.env
+db.sqlite3

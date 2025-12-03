@@ -220,3 +220,103 @@ def delete_thought(request, thought_id):
     thought.delete()
     from django.http import HttpResponse
     return HttpResponse(status=204)
+
+
+@csrf_exempt
+def add_thought_category(request, thought_id):
+    """
+    Append a category to a thought.
+    POST /api/thoughts/<id>/categories/add/
+
+    Request body:
+        {"category_id": <int>}
+
+    Response:
+        Serialized thought with updated category_ids
+    """
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Method not allowed'}, status=405)
+
+    # Verify thought exists
+    try:
+        thought = Thought.objects.get(id=thought_id)
+    except ObjectDoesNotExist:
+        return JsonResponse({'error': 'Thought not found'}, status=404)
+
+    # Parse JSON
+    try:
+        data = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+
+    # Validate category_id is present
+    if 'category_id' not in data:
+        return JsonResponse({'category_id': 'This field is required'}, status=400)
+
+    category_id = data['category_id']
+
+    # Validate category_id is an integer
+    if not isinstance(category_id, int):
+        return JsonResponse({'category_id': 'Must be an integer'}, status=400)
+
+    # Verify category exists
+    from thinkr.models import Category
+    try:
+        category = Category.objects.get(id=category_id)
+    except ObjectDoesNotExist:
+        return JsonResponse({'category_id': 'Category not found'}, status=400)
+
+    # Add category to thought
+    thought.categories.add(category)
+
+    return JsonResponse(serialize_thought(thought))
+
+
+@csrf_exempt
+def remove_thought_category(request, thought_id):
+    """
+    Remove a category from a thought.
+    POST /api/thoughts/<id>/categories/remove/
+
+    Request body:
+        {"category_id": <int>}
+
+    Response:
+        Serialized thought with updated category_ids
+    """
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Method not allowed'}, status=405)
+
+    # Verify thought exists
+    try:
+        thought = Thought.objects.get(id=thought_id)
+    except ObjectDoesNotExist:
+        return JsonResponse({'error': 'Thought not found'}, status=404)
+
+    # Parse JSON
+    try:
+        data = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+
+    # Validate category_id is present
+    if 'category_id' not in data:
+        return JsonResponse({'category_id': 'This field is required'}, status=400)
+
+    category_id = data['category_id']
+
+    # Validate category_id is an integer
+    if not isinstance(category_id, int):
+        return JsonResponse({'category_id': 'Must be an integer'}, status=400)
+
+    # Verify category exists
+    from thinkr.models import Category
+    try:
+        category = Category.objects.get(id=category_id)
+    except ObjectDoesNotExist:
+        return JsonResponse({'category_id': 'Category not found'}, status=400)
+
+    # Remove category from thought (idempotent - no error if not assigned)
+    thought.categories.remove(category)
+
+    return JsonResponse(serialize_thought(thought))

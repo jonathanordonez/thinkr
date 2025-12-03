@@ -1,0 +1,214 @@
+# 🎯 STORY_002 — Thought Categories
+Date: 12/02/2025  
+Epic: Thought Organization & Semantic Structure  
+Depends on: STORY_001 (Thought storage & CRUD)
+
+---
+
+## 🧩 Context / Problem Statement
+
+Now that Thinkr supports storing thoughts, users need a structured way to categorize them. Categories help users organize their thoughts, support future filtering, and enable AI-driven insights or clustering.
+
+To achieve this, we need a `Category` model with CRUD operations, validation, tests (first), endpoints, serializers, and integration with the Thought model.  
+This story must follow the API conventions defined in **CLAUDE.md**.
+
+---
+
+## 🌱 Vision / Objective
+
+Create a first version of the Category system that allows:
+
+- Creating categories  
+- Listing all categories  
+- Retrieving a single category  
+- Updating categories  
+- Deleting categories  
+- Assigning categories to thoughts (single FK for now)  
+
+This version forms the foundation for future analytics and AI tagging.
+
+---
+
+## 📐 Scope / Requirements
+
+### 1. Data Model
+
+Create a new model:
+
+#### `Category`
+- `id`: PK  
+- `name`: CharField(max_length=100), required, unique  
+- `description`: TextField, optional  
+- `created_at`: auto timestamp  
+- `updated_at`: auto timestamp  
+
+Constraints:
+- `name` must be unique (case-insensitive)  
+- `name` must be trimmed  
+- default ordering alphabetical by `name`
+
+### Thought Model Update (Multi‑Category Support)
+
+A Thought must be able to belong to multiple categories. Update the Thought model by adding:
+
+```
+categories = models.ManyToManyField(
+    Category,
+    related_name="thoughts",
+    blank=True
+)
+```
+
+This replaces the original single‑category FK concept. Django will automatically generate a join table for this relationship. Future enhancements may later convert this to an explicit join model if metadata per category assignment is needed (e.g., AI confidence, ordering, timestamps).
+
+---
+
+### 2. API Endpoints
+
+Following the ViewSet-like convention:
+
+#### Collection
+```
+GET  /api/categories/
+POST /api/categories/
+```
+
+#### Detail
+```
+GET     /api/categories/<id>/
+PUT     /api/categories/<id>/
+DELETE  /api/categories/<id>/
+```
+
+These map to wrapper functions:
+
+- `categories_collection(request)`  
+- `categories_detail(request, category_id)`
+
+And internally route based on HTTP method to:
+
+- `list_categories()`  
+- `create_category()`  
+- `retrieve_category()`  
+- `update_category()`  
+- `delete_category()`  
+
+Thought endpoints must now accept and return an array of category IDs:
+
+    "category_ids": [1, 4, 7]
+
+Validation must ensure all category IDs exist.
+
+---
+
+### 3. Validations
+
+- `name` must be present and non-empty  
+- Trim whitespace from all fields  
+- `name` must be unique (case-insensitive)  
+- `description` optional  
+- Return structured error responses (400)  
+- When creating or updating thoughts, category IDs must refer to existing categories; otherwise return 400.
+
+---
+
+### 4. Serializers
+
+Add:
+
+```
+serialize_category()
+serialize_categories()
+```
+
+Serializer output must match the structure used in STORY_001 (clean JSON, no wrappers).
+
+Thought serializers must now include:
+
+- On input:  accept "category_ids": [int]
+- On output: return "category_ids": [int]
+
+Expanded category objects may be added in a future story.
+
+---
+
+### 5. API Behavior
+
+#### List
+- Return all categories sorted alphabetically  
+- Status 200  
+
+#### Create
+- Return created category  
+- Status 201  
+- Return validation errors when needed  
+
+#### Retrieve
+- Return category by id  
+- Status 200  
+- Return 404 for missing  
+
+#### Update
+- Update allowed fields  
+- Return updated category  
+- Status 200  
+
+#### Delete
+- Remove category  
+- Return 204 with empty body  
+
+---
+
+### 6. Tests (TDD First)
+
+Create the following test files before implementation:
+
+```
+thinkr/tests/categories/test_api.py
+thinkr/tests/categories/test_models.py
+thinkr/tests/categories/test_serializers.py
+```
+
+Tests should follow templates inside:
+
+```
+thinkr/tests/_templates/api_module/
+```
+
+Test coverage:
+
+- model creation  
+- uniqueness validation  
+- serializer output  
+- list/create/retrieve/update/delete API behavior  
+- error cases  
+- Thoughts: multiple category assignment
+- Thoughts: updating category list
+- Thoughts: validation for invalid category IDs
+
+---
+
+## 🧪 Acceptance Criteria
+
+- All tests written first (RED)  
+- All implementation written until tests pass (GREEN)  
+- Code refactored safely (REFACTOR)  
+- CRUD endpoints fully functional  
+- Category model created with correct schema  
+- Thought model updated to support multi‑category assignment using ManyToManyField
+- Thought endpoints correctly save, update, and return arrays of category IDs
+- All new code follows conventions in `CLAUDE.md`  
+
+---
+
+## 📘 Notes
+
+This story establishes the taxonomy layer used later for:
+
+- filtering  
+- insights  
+- AI clustering  
+- semantic grouping  
+- dashboards  
+
+This is foundational to Thinkr’s long-term intelligence architecture.

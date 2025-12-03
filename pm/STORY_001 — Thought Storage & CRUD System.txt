@@ -1,0 +1,143 @@
+# 📝 STORY_001 — Create Thought Storage & CRUD System
+
+## 🎯 Summary
+Implement a new backend feature that introduces a `Thought` model and full CRUD API functionality. This will allow users to store, retrieve, update, categorize, and manage their thoughts inside Thinkr.
+
+---
+
+## 🧩 Problem / Context
+Thinkr currently has no persistence layer for user thoughts. Users need a way to capture, save, and organize their internal states, ideas, and reflections. Without structured thought storage, we cannot enable the analytics, categorization, or AI-powered insights planned for the app.
+
+This story introduces a new `Thought` table linked to the `User` model, along with the backend API layer needed to interact with that data.
+
+---
+
+## 🎯 Goal / Result
+- Users can save thoughts into the system.
+- Thoughts are tied to specific users.
+- The backend provides CRUD endpoints to fully manage thoughts.
+- The database structure supports future analytics and AI enrichment.
+
+---
+
+## 📐 Scope
+
+### **1. Data Model**
+Create a new `Thought` model with the following fields:
+- `user` (ForeignKey to User)
+- `title`
+- `content`
+- `category`
+- `sentiment`
+- `clarity_score`
+- `created_at`
+- `updated_at`
+
+### **2. CRUD API Endpoints**
+Using functional views (`JsonResponse`, `csrf_exempt`), implement:
+- **POST** — Create
+- **GET** — List user thoughts
+- **GET `<id>`** — Retrieve
+- **PUT `<id>`** — Update
+- **DELETE `<id>`** — Delete
+
+### **3. URL Routing**
+- Add `thoughts/urls.py`
+
+### **4. Serialization & Validation**
+- Add `serializers.py` to validate inputs and serialize outputs
+- Optionally add `validators.py` for category rules, text validation, etc.
+
+
+---
+
+## 🚫 Out of Scope
+- Authentication logic
+- Frontend UI
+- AI analysis (sentiment, categorization)
+- Analytics dashboards
+
+These features will be separate stories.
+
+---
+
+## 📌 Acceptance Criteria
+- [ ] The `Thought` model exists with all defined fields
+- [ ] All CRUD views function and return correct HTTP codes
+- [ ] URLs route correctly to `/api/thoughts/`
+- [ ] Serializer is implemented and used in views
+- [ ] Manual tests succeed (Postman, cURL)
+- [ ] Documentation in PM records is updated
+
+---
+
+## 🧠 Clarifications for Implementation (AI Questions Answered)
+
+### **1. Thought Model Field Specifications**
+- **title**: `CharField(max_length=150, blank=True, null=True)` — optional.  
+- **content**: `TextField()` — required.  
+- **category**: `CharField(max_length=50, blank=True, null=True)` — free text for now; no predefined choices.  
+- **sentiment**: `CharField(max_length=30, blank=True, null=True)` — nullable since AI analysis is future scope.  
+- **clarity_score**: `FloatField(blank=True, null=True)` — nullable; future AI will populate (0.0–1.0 scale).
+
+---
+
+### **2. User Association**
+Authentication is out of scope for this story. For now:
+- **POST**: Accept `user_id` in the request body.  
+- **GET list**: Require `user_id` as a query parameter.  
+- No default/test user is needed.
+
+---
+
+### **3. API Endpoint Details (Confirmed)**
+```
+POST    /api/thoughts/           # Create
+GET     /api/thoughts/           # List thoughts for a user (requires user_id)
+GET     /api/thoughts/<id>/      # Retrieve
+PUT     /api/thoughts/<id>/      # Update
+DELETE  /api/thoughts/<id>/      # Delete
+```
+
+- GET list returns **all thoughts for the given user_id**.  
+- No pagination needed for this story.  
+- Sort results by `created_at` descending.
+
+---
+
+### **4. Service Layer**
+- Keep logic directly inside **views** for now — simple CRUD and low complexity.  
+- Do **not** create `thought_service.py` yet.  
+- This can be introduced in a future expansion story.
+
+---
+
+### **5. Response Format**
+
+**Success (single thought):**
+```
+{"success": true, "data": {"id": 1, "title": "...", "content": "...", ...}}
+```
+
+**List:**
+```
+{"success": true, "data": [ {...}, {...}, ... ]}
+```
+
+**Errors:**
+```
+{"success": false, "error": "Message here"}
+```
+
+---
+
+### **6. Validation Rules**
+Validation will be handled inside **serializers.py**.
+
+Minimum rules:
+- `content` must not be empty.  
+- `title` max length 150.  
+- `category` max length 50.  
+- `clarity_score` must be numeric if provided.  
+- Reject unknown fields.  
+- Optional: strip whitespace on text inputs.

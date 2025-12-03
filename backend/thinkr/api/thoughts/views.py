@@ -88,6 +88,11 @@ def create_thought(request):
     if 'category_ids' in cleaned_data:
         thought.categories.set(cleaned_data['category_ids'])
 
+    # Attach AI-suggested categories (STORY_003)
+    # This function is failure-safe and won't block thought creation
+    from thinkr.services.thought_helpers import attach_ai_categories_to_thought
+    attach_ai_categories_to_thought(thought)
+
     return JsonResponse(serialize_thought(thought), status=201)
 
 

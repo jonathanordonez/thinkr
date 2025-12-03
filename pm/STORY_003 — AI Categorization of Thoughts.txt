@@ -1,0 +1,254 @@
+
+
+STORY_003 — AI Categorization of Thoughts
+Date: 12/02/2025
+Epic: Thought Organization & Semantic Structure
+Depends on:
+- STORY_001 (Thought storage & CRUD)
+- STORY_002 (Categories + multi-category support)
+
+---
+
+1. Context / Problem Statement
+
+Now that:
+- Thoughts can be stored (STORY_001), and
+- Thoughts can be linked to multiple categories (STORY_002),
+
+the next step is to let AI help users organize their mental landscape automatically.
+
+We want the backend to send a user’s thought content to OpenAI, receive 1–3 high-level categories, ensure those categories exist in the Category table (creating them if needed), and then associate the Thought with those categories.
+
+The aim is not yet to finalize a taxonomy, but to:
+- Observe what kinds of categories the AI tends to suggest.
+- Begin clustering thoughts thematically.
+- Lay groundwork for future features like coaching, stats, and mental health insights.
+
+---
+
+2. Vision / Objective
+
+Whenever a Thought is created via:
+
+POST /api/thoughts/
+
+the backend should automatically:
+1) Save the thought as it does today.
+2) Call OpenAI with the thought’s content.
+3) Receive 1–3 high-level categories from the AI.
+4) Normalize those category names (lowercase, trimmed, preferably single-word).
+5) Ensure Category rows exist for each name (create if they don’t).
+6) Attach those categories to the Thought using the existing ManyToMany relationship.
+
+The categorization is:
+- Automatic on thought creation.
+- Synchronous for now (the request waits for AI response).
+- Designed so that in the future this can be moved to an async job without changing the public API.
+
+---
+
+3. Scope / Requirements
+
+3.1 Data Model
+
+No new tables are required.
+
+We will reuse:
+- Thought (with categories ManyToManyField to Category)
+- Category (name, description, timestamps)
+
+Story 003 operates at the service/API layer.
+
+3.2 API Behavior (Thought Creation)
+
+Endpoint (existing):
+
+POST /api/thoughts/
+
+Request (minimal example):
+
+{
+  "user_id": 1,
+  "content": "I feel stuck at work and keep doubting my decisions."
+}
+
+Current behavior (from STORY_001/002):
+- Validate payload.
+- Create Thought.
+- Optionally attach categories if category_ids is provided.
+
+New behavior (this story):
+- After the Thought is successfully created, the backend calls the AI categorization service with the thought’s content.
+- The AI returns 1–3 categories.
+- For each category name:
+  - Normalize (lowercase, trimmed).
+  - Ensure a Category object exists. Create the category object if it doesn't exist.
+  - Attach the Category to the Thought.
+
+If the client also provides category_ids explicitly in the request, the final set of categories on the Thought should be the union of:
+- The categories referenced in category_ids, and
+- The categories suggested by AI.
+
+3.3 OpenAI Integration
+
+Assumptions:
+- The OpenAI API key is already stored in environment variables (e.g., OPENAI_API_KEY) and available via os.environ.
+- A Python OpenAI client is available in the backend.
+
+Implementation constraints:
+- All OpenAI-related logic must live in a dedicated service function, for example:
+
+  thinkr/services/ai_categorizer.py
+    - def categorize_thought_content(content: str) -> dict | list
+
+- Tests must not call the real OpenAI API. Instead, they will stub or monkeypatch the service function so it returns deterministic values.
+
+Prompt (first version):
+
+"You are a categorization engine for a thought journaling app. Given a single user thought, extract 1–3 high-level psychological or thematic categories that describe the thought. 
+Rules:
+- Categories must be high-level, not overly specific.
+- Categories should help with understanding mental state, habits, work/life themes, or self-reflection.
+- Return only categories that are truly relevant (quality over quantity).
+- Prefer one-word, lowercase category names where possible (e.g., 'anxiety', 'work', 'relationships', 'motivation').
+- Avoid returning multiple categories with nearly identical meaning in a single response.
+- Always respond as a JSON object with the following shape:
+  { "categories": ["cat1", "cat2", "..."] }"
+
+Response format:
+- The model must return a JSON object:
+  {
+    "categories": ["anxiety", "work", "self-doubt"]
+  }
+
+- Maximum 3 categories.
+- If the model can only find 1 or 2 relevant categories, it should return fewer.
+
+3.4 Normalization Rules
+
+For each category name returned by the AI:
+- Trim whitespace.
+- Convert to lowercase.
+- If the result is empty, ignore it.
+- If it contains spaces, it is still allowed for now (e.g., "self doubt"), but the AI is encouraged to use single words. Future stories may refine this.
+
+Category uniqueness:
+- Category.name is unique (case-insensitive).
+- When matching category names, use case-insensitive comparison so that “Work” and “work” map to the same row.
+
+3.5 Error Handling / Resilience
+
+- If the OpenAI API call fails (network error, timeout, invalid response, etc.):
+  - The Thought must still be created.
+  - Any categories explicitly provided by the client (category_ids) must still be applied.
+  - The response should remain HTTP 201 as long as Thought creation succeeded.
+  - For this story we don’t need to expose an explicit "ai_categorization_status" field, but the code should be structured so that this can easily be added later.
+
+- If the AI returns an invalid structure (e.g., no "categories" key, wrong type):
+  - Treat it as a failure and proceed without AI categories.
+
+---
+
+4. Implementation Notes
+
+4.1 Service Layer
+
+Create a dedicated service module, for example:
+
+- thinkr/services/ai_categorizer.py
+
+With responsibilities:
+- Build the OpenAI prompt.
+- Call the OpenAI chat/completions or responses API.
+- Request JSON-only output.
+- Parse the response safely.
+- Return a Python list of category name strings (normalized as much as possible).
+
+4.2 Thought Creation Flow
+
+Extend the existing create_thought logic to:
+
+- After saving the Thought:
+  - Call the ai_categorizer service with thought.content.
+  - Get back a list of category names (e.g., ["anxiety", "work"]).
+  - For each name, get_or_create Category(name=normalized_name).
+  - Attach Category objects to the Thought via thought.categories.add() or set() merged with any existing ones.
+
+This logic should live in a helper function (e.g. attach_ai_categories_to_thought(thought)) to keep views thin and testable.
+
+4.3 Configuration
+
+- The OpenAI API key must be read from environment variables, not hardcoded.
+- The model name should be configurable in settings (or constants), for example: OPENAI_THOUGHT_CATEGORIZER_MODEL = "gpt-4o-mini" (or similar).
+
+---
+
+5. TDD / Test Plan
+
+All tests must be written before implementation, following the established workflow in CLAUDE.md.
+
+New test file:
+
+- thinkr/tests/thoughts/test_ai_categorization.py
+
+Test coverage:
+
+1) Thought creation triggers AI categorization
+- Given a Thought created via POST /api/thoughts/ with content and user_id
+- When the ai_categorizer service is stubbed to return ["anxiety", "work"]
+- Then:
+  - A Thought is created as usual.
+  - Categories "anxiety" and "work" exist in the DB.
+  - The Thought has both categories attached.
+  - Response JSON includes category_ids corresponding to those categories.
+
+2) Reuses existing categories
+- Given an existing Category(name="anxiety")
+- When AI returns ["anxiety"]
+- Then:
+  - No duplicate Category is created.
+  - The Thought is linked to the existing "anxiety" row.
+
+3) Union with client-provided category_ids
+- Given the client sends category_ids: [id_of("work")]
+- And AI returns ["anxiety"]
+- Then:
+  - The Thought has both "work" (from client) and "anxiety" (from AI).
+  - No duplicates in category_ids.
+
+4) Ignores invalid/empty AI categories
+- When AI returns empty list or categories like ["", "   "]
+- Then:
+  - Thought is still created.
+  - No extra categories are attached from AI.
+
+5) OpenAI failure does not block Thought creation
+- When ai_categorizer service raises an exception
+- Then:
+  - Thought is still created.
+  - Response status is 201.
+  - No AI categories are attached.
+
+6) Normalization behavior
+- When AI returns [" Work ", "Self-Doubt"]
+- Then the actual Category names in DB are ["work", "self-doubt"] (lowercased and trimmed).
+
+Test strategy:
+
+- All AI responses are mocked/stubbed at the service layer (e.g., patching ai_categorizer.categorize_thought_content).
+- No real calls to OpenAI are made during tests.
+
+---
+
+6. Acceptance Criteria
+
+- All new tests in thinkr/tests/thoughts/test_ai_categorization.py are written first and passing after implementation.
+- POST /api/thoughts/ automatically triggers AI categorization using the thought’s content.
+- The backend:
+  - Normalizes AI category names.
+  - Reuses existing Category rows where names match case-insensitively.
+  - Creates new Category rows when needed.
+  - Attaches AI-suggested categories to the Thought (merged with any client-supplied category_ids).
+- Failure of the AI call does not prevent Thought creation.
+- Error and response formats remain consistent with existing API conventions (flat JSON error objects, existing thought serializer shape).
+- The implementation is structured so that AI categorization can later be moved to an async workflow without changing the external API.

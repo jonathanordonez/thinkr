@@ -1,4 +1,5 @@
 from django.test import TestCase, Client
+from unittest.mock import patch
 from thinkr.models import User, Thought, Category
 
 class ThoughtCategoryAPITests(TestCase):
@@ -19,7 +20,11 @@ class ThoughtCategoryAPITests(TestCase):
     # -------------------------------------------------------------
     # CREATE
     # -------------------------------------------------------------
-    def test_create_thought_with_categories(self):
+    @patch("thinkr.services.ai_categorizer.categorize_thought_content")
+    def test_create_thought_with_categories(self, mock_ai):
+        # Mock AI to return empty list so it doesn't interfere with this test
+        mock_ai.return_value = []
+
         payload = {
             "user_id": self.user.id,
             "content": "A categorized thought",
@@ -43,7 +48,11 @@ class ThoughtCategoryAPITests(TestCase):
             sorted([self.cat1.id, self.cat3.id])
         )
 
-    def test_create_thought_rejects_invalid_category_ids(self):
+    @patch("thinkr.services.ai_categorizer.categorize_thought_content")
+    def test_create_thought_rejects_invalid_category_ids(self, mock_ai):
+        # Mock AI to return empty list
+        mock_ai.return_value = []
+
         payload = {
             "user_id": self.user.id,
             "content": "Bad categories",

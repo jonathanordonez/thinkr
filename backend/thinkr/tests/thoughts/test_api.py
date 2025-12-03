@@ -2,6 +2,7 @@
 
 from django.test import TestCase, Client
 from django.urls import reverse
+from unittest.mock import patch
 from thinkr.models import User, Thought
 
 class ThoughtAPITests(TestCase):
@@ -10,7 +11,11 @@ class ThoughtAPITests(TestCase):
         self.user = User.objects.create_user(email="api@test.com", password="pass123")
         self.list_url = "/api/thoughts/"
     
-    def test_create_thought_api(self):
+    @patch("thinkr.services.ai_categorizer.categorize_thought_content")
+    def test_create_thought_api(self, mock_ai):
+        # Mock AI to return empty list
+        mock_ai.return_value = []
+
         data = {
             "user_id": self.user.id,
             "content": "API thought content",
@@ -20,7 +25,11 @@ class ThoughtAPITests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()["content"], "API thought content")
 
-    def test_create_invalid_thought(self):
+    @patch("thinkr.services.ai_categorizer.categorize_thought_content")
+    def test_create_invalid_thought(self, mock_ai):
+        # Mock AI to return empty list (though this test fails validation before AI is called)
+        mock_ai.return_value = []
+
         data = {
             "user_id": self.user.id,
             "title": "Missing content"

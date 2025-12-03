@@ -124,3 +124,7 @@ STATIC_URL = 'static/'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 AUTH_USER_MODEL = 'thinkr.User'
+
+# OpenAI Configuration
+# Model used for thought categorization
+OPENAI_THOUGHT_CATEGORIZER_MODEL = 'gpt-4o-mini'

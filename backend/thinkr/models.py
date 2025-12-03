@@ -46,3 +46,20 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
+
+
+class Thought(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='thoughts')
+    title = models.CharField(max_length=150, blank=True, null=True)
+    content = models.TextField()
+    category = models.CharField(max_length=50, blank=True, null=True)
+    sentiment = models.CharField(max_length=30, blank=True, null=True)
+    clarity_score = models.FloatField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.title or 'Untitled'} - {self.user.email}"

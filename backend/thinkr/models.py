@@ -48,11 +48,29 @@ class User(AbstractBaseUser, PermissionsMixin):
     REQUIRED_FIELDS = []
 
 
+class Category(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+        verbose_name_plural = 'Categories'
+
+    def __str__(self):
+        return self.name
+
+
 class Thought(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='thoughts')
     title = models.CharField(max_length=150, blank=True, null=True)
     content = models.TextField()
-    category = models.CharField(max_length=50, blank=True, null=True)
+    categories = models.ManyToManyField(
+        Category,
+        related_name="thoughts",
+        blank=True
+    )
     sentiment = models.CharField(max_length=30, blank=True, null=True)
     clarity_score = models.FloatField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)

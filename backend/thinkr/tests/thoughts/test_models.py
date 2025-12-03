@@ -20,5 +20,3 @@ class ThoughtModelTests(TestCase):
         user = User.objects.create_user(email="user2@test.com", password="pass123")
         thought = Thought.objects.create(user=user, content="Only content")
         self.assertIsNone(thought.title)
-        self.assertIsNone(thought.category)
-

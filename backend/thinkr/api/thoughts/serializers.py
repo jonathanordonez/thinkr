@@ -2,6 +2,7 @@
 Serializers for Thought API endpoints.
 Handles validation and serialization of Thought objects.
 """
+from thinkr.models import Category
 
 
 def validate_thought_data(data, is_update=False):
@@ -33,11 +34,6 @@ def validate_thought_data(data, is_update=False):
         if len(data['title']) > 150:
             errors['title'] = 'Title cannot exceed 150 characters'
 
-    # Category validation (max length)
-    if 'category' in data and data['category']:
-        if len(data['category']) > 50:
-            errors['category'] = 'Category cannot exceed 50 characters'
-
     # Clarity score validation (numeric, 0.0-1.0)
     if 'clarity_score' in data and data['clarity_score'] is not None:
         try:
@@ -51,8 +47,20 @@ def validate_thought_data(data, is_update=False):
     if not is_update and 'user_id' not in data:
         errors['user_id'] = 'User ID is required'
 
+    # Category IDs validation
+    if 'category_ids' in data:
+        category_ids = data['category_ids']
+        if not isinstance(category_ids, list):
+            errors['category_ids'] = 'category_ids must be a list'
+        else:
+            # Validate all category IDs exist
+            existing_ids = set(Category.objects.filter(id__in=category_ids).values_list('id', flat=True))
+            invalid_ids = set(category_ids) - existing_ids
+            if invalid_ids:
+                errors['category_ids'] = f'Invalid category IDs: {sorted(invalid_ids)}'
+
     # Reject unknown fields
-    allowed_fields = {'title', 'content', 'category', 'sentiment', 'clarity_score', 'user_id'}
+    allowed_fields = {'title', 'content', 'sentiment', 'clarity_score', 'user_id', 'category_ids'}
     unknown_fields = set(data.keys()) - allowed_fields
     if unknown_fields:
         errors['unknown_fields'] = f'Unknown fields: {", ".join(unknown_fields)}'
@@ -75,7 +83,7 @@ def clean_thought_data(data):
     cleaned = {}
 
     # Strip whitespace from text fields
-    for field in ['title', 'content', 'category', 'sentiment']:
+    for field in ['title', 'content', 'sentiment']:
         if field in data and data[field]:
             cleaned[field] = data[field].strip()
         elif field in data:
@@ -88,6 +96,10 @@ def clean_thought_data(data):
     # Pass through user_id
     if 'user_id' in data:
         cleaned['user_id'] = data['user_id']
+
+    # Pass through category_ids
+    if 'category_ids' in data:
+        cleaned['category_ids'] = data['category_ids']
 
     return cleaned
 
@@ -102,12 +114,15 @@ def serialize_thought(thought):
     Returns:
         dict: Serialized thought data
     """
+    # Get category IDs in insertion order (pk order) rather than alphabetical
+    category_ids = sorted(list(thought.categories.values_list('id', flat=True)))
+
     return {
         'id': thought.id,
         'user_id': thought.user_id,
         'title': thought.title,
         'content': thought.content,
-        'category': thought.category,
+        'category_ids': category_ids,
         'sentiment': thought.sentiment,
         'clarity_score': thought.clarity_score,
         'created_at': thought.created_at.isoformat(),
